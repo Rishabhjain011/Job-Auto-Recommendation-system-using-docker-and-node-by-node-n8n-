@@ -1,0 +1,530 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -832,
+        -128
+      ],
+      "id": "7309732b-5355-41ae-8ced-45db62e9a59b",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://rss.app/feeds/PeNud5oMyPNfhY4K.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        -128
+      ],
+      "id": "7891a6a1-76cf-4724-a962-70df4b788a85",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('RSS Read').item.json.link }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -48,
+        -128
+      ],
+      "id": "3fc82531-294e-49a8-815d-84b88751cdaf",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "you're in system role, you're an intelligent bot capable of pulling out data from job listing site. ",
+              "role": "model"
+            },
+            {
+              "content": "=here's the job site : {{ $json.data }}"
+            },
+            {
+              "content": "your role is assistant, output the data in JSON format, using following structure\n{\"Company Name\":\"\"\n\"Benefit\":\"\",//40k plan, medication, etc if there are multiple things separated by commas\n\"Job Description\":\"\" //make it under 500 character or less\n\"Location\":\"\"\n",
+              "role": "model"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -128
+      ],
+      "id": "8678ab24-af97-49b8-8b34-17a0465e6e14",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "T12GuieRrsYF16ZB",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract Gemini response\nconst geminiResponse = $input.all()[0].json;\n\n// Get raw text safely\nlet rawText = \"\";\nif (geminiResponse.text) {\n  rawText = geminiResponse.text;\n} else if (geminiResponse.content?.parts?.[0]?.text) {\n  rawText = geminiResponse.content.parts[0].text;\n} else if (geminiResponse.candidates?.[0]?.content?.parts?.[0]?.text) {\n  rawText = geminiResponse.candidates[0].content.parts[0].text;\n}\n\n// Extract JSON inside ```json ... ```\nconst match = rawText.match(/```json([\\s\\S]*?)```/);\nconst jsonString = match ? match[1].trim() : rawText.trim();\n\ntry {\n  // Parse JSON\n  const parsed = JSON.parse(jsonString);\n\n  // Ensure array\n  const items = Array.isArray(parsed) ? parsed : [parsed];\n\n  // Map into strict job schema\n  const results = items.map(item => ({\n    \"Company Name\": item[\"Company Name\"] || \"Not Specified\",\n    \"Benefit\": item[\"Benefit\"] ? String(item[\"Benefit\"]) : \"Not Specified\",\n    \"Job Description\": item[\"Job Description\"]\n      ? String(item[\"Job Description\"]).substring(0, 600)\n      : \"Not Specified\",\n    \"Location\": item[\"Location\"] || \"Not Specified\"\n  }));\n\n  return results;\n\n} catch (error) {\n  throw new Error(\n    `JSON processing failed: ${error.message}\\nOriginal content: ${jsonString}`\n  );\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        -128
+      ],
+      "id": "47bff301-4850-46fb-945a-a9fb217c0619",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "your role is System, you're in system message mode, you're an intelligent bot rating how closely a job listing is to a candidate skill set, on a 5 score.\nGive the following points:\na) 3 points for skills matching, 1 point for mostly matching\nb) 1 point for it being the right experience level\nc) 1 point for it being a remote position\nd) 1 point if past job experience matches the job role\ne) 1 point if the skills on the resume align with the job\nf) 3 points if I meet that job qualification",
+              "role": "model"
+            },
+            {
+              "content": "=here is the job listing details\n{{ $('HTTP Request').item.json.data }}\n\n\nhere is me resume:-\ncandidate name -Rishabh Jain\nData Analyst\n +919634115900  jain44862@gmail.com\nlinkedin.com/Rishabh-Jain GitHub/Rishabh-Jain\nSummary\nAnalytical and results-driven Data Analyst with practical experience in extracting, cleaning, and visualizing large datasets to uncover\nactionable business insights. Proficient in Python, SQL, Power BI, and Excel, with a proven track record of enhancing data integrity and\ndriving data-driven decisions. A strong problem-solver passionate about optimizing business strategies through comprehensive data\nanalysis.\nSkills\nExpertise in Languages and Tools\nPython | SQL | Excel | PowerBI\nPlatforms\nGoogle Colab, Jupyter Notebook, MySQL\nData Science Framework\nPandas | Numpy | Matplotlib | scikit-learn | Seaborn\nAnalysis\nHypothesis Testing, Regression Analysis, Financial Modeling, Data Cleaning, Data Merging, Data Aggregation, Segmentation, Predictive Analytics\nProjects\nHDFC Loan Analysis | Excel Dashboard\nFeb 2025-Feb 2025\nDeveloped a comprehensive Excel-based loan analysis model, evaluating repayment schedules and borrower risk profiles.\nDesigned interactive dashboards using Pivot Tables and Conditional Formatting for effective performance tracking.\nAutomated data inputs and integrated scenario-based financial modeling, increasing data-driven decision-making by 15%.\nFacebook Ad Campaign | SQL Case Study\nOct 2024-Oct 2024\nEngineered a SQL system for analyzing Facebook ad campaign performance, providing critical insights into metrics like reach,\nimpressions, CTR, and conversions across demographics.\nAuthored custom SQL queries to efficiently extract and aggregate large datasets, facilitating detailed campaign effectiveness\nanalysis.\nImplemented dynamic filters and segmentation for user-driven data exploration, leading to targeted insights across diverse\naudience groups.\nDelivered actionable insights that empowered marketing teams to optimize ad targeting, adjust budgets, and enhance\nengagement strategies, improving real-time campaign effectiveness and ROI\nMovie Industry | Power BI Analysis\nJuly 2024-July 2024\nConducted in-depth analysis of movie industry data using Power BI to identify trends, profitability, and audience preferences,\ninforming strategic production and marketing decisions.\nPerformed data cleaning and merging, applying DAX in Power BI to analyze profitability, trends, and correlations, generating\nactionable insights.\nProvided key insights that optimized production and marketing strategies, enhancing client understanding of profitability,\naudience reception, and market trends.\nTraining Experience\nAlmaBetter\nOct 2023-present\nApplied advanced exploratory data analysis (EDA) techniques on datasets exceeding 500,000 records, improving data integrity by\n15%.\nDeveloped and deployed interactive dashboards using Power BI, Excel, and Tableau, significantly enhancing data visualization\nand stakeholder communication.\nExecuted hypothesis testing and regression analysis using Python and Excel to derive actionable business insights.\nEducation\nMaharaja Agrasen Himalayan Garhwal University\nMaster of Computer Application (MCA)\nJuly 2021-Aug 2023\nDr. Bhim Rao Ambedkar University\nBachelor of Computer Application (BCA)\nAug 2016-Aug-2019\nCertifications\nAdvanced Certification in Full Stack Data Science & AI\nIIT Guwahati "
+            },
+            {
+              "content": "Return me the score in JSON format:-\n{\n \"score\":\"\"\n}\n",
+              "role": "model"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        576,
+        -128
+      ],
+      "id": "8f3f63a3-46f4-445f-8799-685c160ccee4",
+      "name": "Message a model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "T12GuieRrsYF16ZB",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the whole input\nconst response = $input.all();\n\n// Extract scores\nconst scores = response.map(item => {\n  try {\n    // Get the text content safely\n    const jsonString = item.json.content.parts[0].text.trim();\n    const parsed = JSON.parse(jsonString);\n    return parsed.score ?? \"Not Specified\";\n  } catch (e) {\n    return \"Not Specified\";\n  }\n});\n\n// Return scores array\nreturn scores.map(score => ({ json: { score } }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -816,
+        80
+      ],
+      "id": "70761405-5d50-466c-af2c-b6aa1cac9412",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "you are in system message mode, you are an intelligent bot perfect at creating cover letter for a job. Take the candidate resume and create a customized cover letter for the job ",
+              "role": "model"
+            },
+            {
+              "content": "=here is the job listing detail:-\nTitle:{{ $('RSS Read').item.json.title }}\nDescription:{{ $('Code').item.json['Job Description'] }}\nName:{{ $('Code').item.json['Company Name'] }}\nLocation:{{ $('Code').item.json.Location }}\n\n\nhere is me resume:-\ncandidate name -Rishabh Jain\nData Analyst\n +919634115900  jain44862@gmail.com\nlinkedin.com/Rishabh-Jain GitHub/Rishabh-Jain\nSummary\nAnalytical and results-driven Data Analyst with practical experience in extracting, cleaning, and visualizing large datasets to uncover\nactionable business insights. Proficient in Python, SQL, Power BI, and Excel, with a proven track record of enhancing data integrity and\ndriving data-driven decisions. A strong problem-solver passionate about optimizing business strategies through comprehensive data\nanalysis.\nSkills\nExpertise in Languages and Tools\nPython | SQL | Excel | PowerBI\nPlatforms\nGoogle Colab, Jupyter Notebook, MySQL\nData Science Framework\nPandas | Numpy | Matplotlib | scikit-learn | Seaborn\nAnalysis\nHypothesis Testing, Regression Analysis, Financial Modeling, Data Cleaning, Data Merging, Data Aggregation, Segmentation, Predictive Analytics\nProjects\nHDFC Loan Analysis | Excel Dashboard\nFeb 2025-Feb 2025\nDeveloped a comprehensive Excel-based loan analysis model, evaluating repayment schedules and borrower risk profiles.\nDesigned interactive dashboards using Pivot Tables and Conditional Formatting for effective performance tracking.\nAutomated data inputs and integrated scenario-based financial modeling, increasing data-driven decision-making by 15%.\nFacebook Ad Campaign | SQL Case Study\nOct 2024-Oct 2024\nEngineered a SQL system for analyzing Facebook ad campaign performance, providing critical insights into metrics like reach,\nimpressions, CTR, and conversions across demographics.\nAuthored custom SQL queries to efficiently extract and aggregate large datasets, facilitating detailed campaign effectiveness\nanalysis.\nImplemented dynamic filters and segmentation for user-driven data exploration, leading to targeted insights across diverse\naudience groups.\nDelivered actionable insights that empowered marketing teams to optimize ad targeting, adjust budgets, and enhance\nengagement strategies, improving real-time campaign effectiveness and ROI\nMovie Industry | Power BI Analysis\nJuly 2024-July 2024\nConducted in-depth analysis of movie industry data using Power BI to identify trends, profitability, and audience preferences,\ninforming strategic production and marketing decisions.\nPerformed data cleaning and merging, applying DAX in Power BI to analyze profitability, trends, and correlations, generating\nactionable insights.\nProvided key insights that optimized production and marketing strategies, enhancing client understanding of profitability,\naudience reception, and market trends.\nTraining Experience\nAlmaBetter\nOct 2023-present\nApplied advanced exploratory data analysis (EDA) techniques on datasets exceeding 500,000 records, improving data integrity by\n15%.\nDeveloped and deployed interactive dashboards using Power BI, Excel, and Tableau, significantly enhancing data visualization\nand stakeholder communication.\nExecuted hypothesis testing and regression analysis using Python and Excel to derive actionable business insights.\nEducation\nMaharaja Agrasen Himalayan Garhwal University\nMaster of Computer Application (MCA)\nJuly 2021-Aug 2023\nDr. Bhim Rao Ambedkar University\nBachelor of Computer Application (BCA)\nAug 2016-Aug-2019\nCertifications\nAdvanced Certification in Full Stack Data Science & AI\nIIT Guwahati "
+            },
+            {
+              "content": "You are in assistant message mode,Please return the JSON data structure the following way:\n{ \n\"cover letter\":\"\"\n} "
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        80
+      ],
+      "id": "b907ffc1-523d-4db6-a85d-a2db54dcc21a",
+      "name": "Message a model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "T12GuieRrsYF16ZB",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the whole input\nconst response = $input.all();\n\n// Extract cover letters\nconst coverLetters = response.map(item => {\n  try {\n    // Get the raw text from Gemini\n    let rawText = item.json.content.parts[0].text.trim();\n\n    // Remove Markdown JSON block wrappers if present\n    const match = rawText.match(/```json([\\s\\S]*?)```/);\n    if (match) {\n      rawText = match[1].trim();\n    }\n\n    // Parse as JSON\n    const parsed = JSON.parse(rawText);\n\n    // Extract the cover letter (case-insensitive)\n    let letter = parsed[\"cover letter\"] \n              || parsed[\"Cover Letter\"] \n              || \"Not Specified\";\n\n    return letter.trim();\n  } catch (e) {\n    return \"Not Specified\";\n  }\n});\n\n// Return cover letters as separate items\nreturn coverLetters.map(letter => ({ json: { \"cover letter\": letter } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        80
+      ],
+      "id": "1e6a371c-c20f-4c67-b3d9-d5818c4a067d",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1ZWFpv2n07nNC8qWjDKbj_u8-TnO2nWac8c2YpV0yECk",
+          "mode": "list",
+          "cachedResultName": "Linkedin job auto 3",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZWFpv2n07nNC8qWjDKbj_u8-TnO2nWac8c2YpV0yECk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZWFpv2n07nNC8qWjDKbj_u8-TnO2nWac8c2YpV0yECk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Link": "={{ $('RSS Read').item.json.link }}",
+            "Title": "={{ $('RSS Read').item.json.title }}",
+            "Job Description": "={{ $('Code').item.json['Job Description'] }}",
+            "Date": "={{ $('RSS Read').item.json.pubDate }}",
+            "Rating": "={{ $('Code1').item.json.score }}",
+            "Company Name": "={{ $('Code').item.json['Company Name'] }}",
+            "Benefits": "={{ $('Code').item.json.Benefit }}",
+            "Cover Letter": "={{ $json['cover letter'] }}",
+            "Location": "={{ $('Code').item.json.Location }}"
+          },
+          "matchingColumns": [
+            "Link"
+          ],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Description",
+              "displayName": "Job Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Link",
+              "displayName": "Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Benefits",
+              "displayName": "Benefits",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Description",
+              "displayName": "Job Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Cover Letter",
+              "displayName": "Cover Letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        160,
+        80
+      ],
+      "id": "b42cf9f0-7273-4766-a53f-06b040b68f39",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ZjR58bId6215aFZV",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "keep": "lastItems"
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        -128
+      ],
+      "id": "e46957e2-a496-48eb-a1f0-8936112693e7",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "sendTo": "ttpro480@gmail.com",
+        "subject": "Top daily jobs",
+        "emailType": "text",
+        "message": "=1.Title:-{{ $json.Title }}\n\nJOB link :-{{ $json.Link }}\n\nJob Description:-{{ $json['Job Description'] }}\n\nRating:-{{ $json.Rating }}\nDate:-{{ $json.Date }}\nCover letter:-{{ $json['Cover Letter'] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        80
+      ],
+      "id": "508d416a-d6e7-4dd6-9f4c-ea6a9f82b4b8",
+      "name": "Send a message",
+      "webhookId": "e0f59653-cd06-47eb-817b-afdb24799ed6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DXLp6Xva4BjkPJte",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model2": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2eb73ef5-61d8-4624-9f79-1fe9df9be4f4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ee55e6b5d36cc41e274e57021c4e224117aa00c9b00742b12371a193d2875ac0"
+  },
+  "id": "jBNjOxgVbn9WbyQU",
+  "tags": []
+}
